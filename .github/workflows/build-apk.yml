@@ -38,6 +38,18 @@ jobs:
           unzip -q /tmp/ckteamstats.zip -d "$GITHUB_WORKSPACE/project"
           test -f "$GITHUB_WORKSPACE/project/app/build.gradle.kts"
 
+      - name: Установить Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Проверить исходную логику калькулятора
+        working-directory: project
+        run: |
+          npm run build:bundle
+          npm test
+          npm run check
+
       - name: Обновить версию CKTeamStats до 0.6.0
         shell: bash
         working-directory: project
@@ -69,16 +81,10 @@ jobs:
           print('CKTeamStats Android version set to 0.6.0 / versionCode 6')
           PY
 
-      - name: Установить Node.js 20
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Проверить калькулятор
+      - name: Пересобрать bundle для версии 0.6.0
         working-directory: project
         run: |
           npm run build:bundle
-          npm test
           npm run check
 
       - name: Установить Java 17
