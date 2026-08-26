@@ -1,0 +1,39 @@
+name: Research Warcastle formulas
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "formula-research" ]
+
+permissions:
+  contents: read
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch wiki formula sources
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p research
+          UA='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126 Safari/537.36'
+          base='https://wiki.war-castle.ru'
+          for title in '%D0%A4%D0%BE%D1%80%D0%BC%D1%83%D0%BB%D1%8B' '%D0%A5%D0%B0%D1%80%D0%B0%D0%BA%D1%82%D0%B5%D1%80%D0%B8%D1%81%D1%82%D0%B8%D0%BA%D0%B8'; do
+            name="$title"
+            curl -A "$UA" -LfsS --compressed "$base/index.php?title=$title" -o "research/page-$name.html" || true
+            curl -A "$UA" -LfsS --compressed "$base/index.php?title=$title&action=raw" -o "research/raw-$name.txt" || true
+            curl -A "$UA" -LfsS --compressed "$base/api.php?action=parse&page=$title&prop=wikitext|text&format=json" -o "research/api-$name.json" || true
+          done
+          curl -A "$UA" -LfsS --compressed 'https://war-castle.ru/news_a.php' -o research/news.html || true
+          grep -RniE --binary-files=text 'дальн|ближн|лучник|мечник|конниц|мастер|владен|уворот|удач|кресть|деревн|свящ|инструкт|floor|формул|\[.*\/.*\]' research > research/matches.txt || true
+          wc -c research/* || true
+          sed -n '1,1200p' research/matches.txt > research/matches-first-1200.txt || true
+
+      - name: Upload research
+        uses: actions/upload-artifact@v4
+        with:
+          name: Warcastle-formula-archive
+          path: research
+          retention-days: 7
