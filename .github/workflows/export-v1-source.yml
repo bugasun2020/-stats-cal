@@ -1,0 +1,44 @@
+name: Export CKTeamStats v1 source
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "ckteamstats-1.0.0" ]
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Reconstruct source
+        shell: bash
+        run: |
+          set -euxo pipefail
+          curl -fsSL "https://raw.githubusercontent.com/bugasun2020/-stats-cal/fd0659d47a5fae59e78c4809df5fe6a6e3379ec8/.github/workflows/build-apk.yml" -o /tmp/old-build-apk.yml
+          python3 - <<'PY'
+          from pathlib import Path
+          src = Path('/tmp/old-build-apk.yml').read_text(encoding='utf-8')
+          start_marker = "cat > /tmp/ckteamstats.b64 <<'CKTEAMSTATS_EOF'\n"
+          end_marker = "\n          CKTEAMSTATS_EOF"
+          payload = src.split(start_marker, 1)[1].split(end_marker, 1)[0]
+          cleaned = '\n'.join(line.strip() for line in payload.splitlines() if line.strip()) + '\n'
+          Path('/tmp/ckteamstats.b64').write_text(cleaned, encoding='ascii')
+          PY
+          base64 -d /tmp/ckteamstats.b64 > /tmp/ckteamstats.zip
+          mkdir -p exported
+          unzip -q /tmp/ckteamstats.zip -d exported
+          find exported -maxdepth 4 -type f | sort
+
+      - name: Archive source
+        shell: bash
+        run: zip -qr CKTeamStats-v1-source-base.zip exported
+
+      - name: Upload source
+        uses: actions/upload-artifact@v4
+        with:
+          name: CKTeamStats-v1-source-base
+          path: CKTeamStats-v1-source-base.zip
+          retention-days: 7
