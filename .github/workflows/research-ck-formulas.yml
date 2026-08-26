@@ -1,0 +1,56 @@
+name: Research CK formulas
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "formula-research" ]
+
+permissions:
+  contents: read
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Collect public Castle Keepers client assets
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p research/assets
+          curl -LfsS --compressed https://castlekeepers.ru/ -o research/index.html
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.parse import urljoin
+          import re
+          html = Path('research/index.html').read_text('utf-8', errors='ignore')
+          urls=[]
+          for pat in [r'<script[^>]+src=["\']([^"\']+)', r'<link[^>]+href=["\']([^"\']+)']:
+              for m in re.finditer(pat, html, re.I):
+                  u=urljoin('https://castlekeepers.ru/', m.group(1))
+                  if u.startswith('https://castlekeepers.ru/'):
+                      urls.append(u)
+          Path('research/asset-urls.txt').write_text('\n'.join(dict.fromkeys(urls))+'\n')
+          PY
+          n=0
+          while IFS= read -r url; do
+            [ -z "$url" ] && continue
+            n=$((n+1))
+            ext="${url%%\?*}"; ext="${ext##*.}"
+            case "$ext" in js|css|json|map) ;; *) ext=txt ;; esac
+            curl -LfsS --compressed "$url" -o "research/assets/${n}.${ext}" || true
+          done < research/asset-urls.txt
+
+          curl -LfsS --compressed https://castlekeepers.ru/api/public/game-tips -o research/game-tips.json || true
+          curl -LfsS --compressed https://castlekeepersgame.com/api/public/game-tips -o research/game-tips-alt.json || true
+
+          grep -RniE --binary-files=text 'archersAttackMin|archersAttackMax|swordsmenAttackMin|swordsmenAttackMax|cavalryAttackMin|cavalryAttackMax|archersMastery|swordsmenMastery|characteristicsPanelData|armyPanelData|game-tips|dodge|luck|уворот|удач|владение|дальн.*атак|ближн.*атак' research > research/matches.txt || true
+          wc -c research/index.html research/assets/* research/game-tips*.json 2>/dev/null || true
+          sed -n '1,500p' research/matches.txt > research/matches-first-500.txt
+
+      - name: Upload research
+        uses: actions/upload-artifact@v4
+        with:
+          name: CK-public-formula-research
+          path: research
+          retention-days: 7
